@@ -156,7 +156,8 @@ Executes FTP commands on the server. Commands must be set first with `FTP_AddHea
 
 ```c
 request = FTP_Init();
-FTP_AddHeader(request, "rename old.dll new.dll");
+FTP_AddHeader(request, "RNFR old.dll");
+FTP_AddHeader(request, "RNTO new.dll");
 FTP_Shell(request);
 FTP_Free(request);
 ```
@@ -165,7 +166,7 @@ FTP_Free(request);
 
 ### `FTP_AddHeader(<request>, <commands>)`
 
-Sets FTP commands to be sent with the next request. Multiple commands can be comma-separated or use the protocol format.
+Sets FTP commands to be sent with the next request. One command per call, sent in the order they were added. FTP takes the protocol's own (`RNFR`, `DELE`), SFTP curl's (`rename`, `rm`).
 
 | Parameter | Type | Description |
 |-----------|------|-------------|

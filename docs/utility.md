@@ -156,15 +156,15 @@ if (IsNullOrEmpty(player.name))
 
 ### `IsStringAlpha(<str>)`
 
-Returns `true` if the string contains only alphanumeric characters.
+Returns `true` if the string contains only letters.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `str` | string | The string to test |
 
 ```c
-IsStringAlpha("abc123"); // true
-IsStringAlpha("abc!"); // false
+IsStringAlpha("abc"); // true
+IsStringAlpha("abc123"); // false
 ```
 
 ---
@@ -216,7 +216,7 @@ path = PathJoin("/home", "cod4", "speedrun");
 
 ### `Replace(<source>, <search>, <replace>)`
 
-Returns a copy of `source` with all occurrences of `search` replaced by `replace`.
+Returns a copy of `source` with the first occurrence of `search` replaced by `replace`.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -265,7 +265,7 @@ result = StrJoin(names, ", "); // "Alice, Bob, Charlie"
 
 ### `SysPrint(<fmt>, <?arguments...>)`
 
-Prints a formatted message to the system output (stdout).
+Prints a formatted message to the error output of the process (stderr).
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -281,7 +281,7 @@ SysPrint("Player: %s", player.name);
 
 ### `SysPrintLn(<fmt>, <?arguments...>)`
 
-Prints a formatted message followed by a newline to the system output. Call with no arguments to print a blank line.
+Prints a formatted message followed by a newline to the error output of the process (stderr). Call with no arguments to print a blank line.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -371,7 +371,7 @@ s = ToString(player.velocity);
 
 ### `Trim(<string>)`
 
-Returns a copy of the string with leading and trailing whitespace removed.
+Returns a copy of the string with leading and trailing spaces removed. Tabs and newlines stay.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|

@@ -109,10 +109,11 @@ Returns the current status of an async request.
 
 | Value | Meaning |
 |-------|---------|
-| `0` | Uninitialized |
-| `1` | Pending |
+| `0` | Pending |
+| `1` | Running |
 | `2` | Successful |
-| `3` | Failure |
+| `-1` | Failure |
+| `-2` | Cancelled |
 
 ```c
 status = AsyncStatus(request);

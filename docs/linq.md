@@ -274,23 +274,23 @@ strings = OfType(mixed, "string");
 
 ### `Range(<array>, <min>, <max>)`
 
-Returns a new array containing only the elements between index `min` and `max` (inclusive).
+Returns a new array containing the elements from index `min` up to, but not including, `max`.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `array` | array | The source array |
 | `min` | int | Start index |
-| `max` | int | End index |
+| `max` | int | Index to stop before |
 
 ```c
-page = Range(results, 0, 9);
+page = Range(results, 0, 10); // the first ten
 ```
 
 ---
 
 ### `Remove(<array>, <element>)`
 
-Returns a new array with the first occurrence of the element removed.
+Returns a new array with every occurrence of the element removed.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
