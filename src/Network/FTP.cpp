@@ -2,25 +2,6 @@
 
 namespace gsclib
 {
-	FtpConnection::FtpConnection()
-	{
-		Easy = curl_easy_init();
-		Multi = curl_multi_init();
-
-		if (Easy && Multi)
-			curl_multi_add_handle(Multi, Easy);
-	}
-
-	FtpConnection::~FtpConnection()
-	{
-		if (Multi && Easy)
-			curl_multi_remove_handle(Multi, Easy);
-		if (Multi)
-			curl_multi_cleanup(Multi);
-		if (Easy)
-			curl_easy_cleanup(Easy);
-	}
-
 	FtpRequest::FtpRequest()
 	{
 		Easy = curl_easy_init();
@@ -42,14 +23,6 @@ namespace gsclib
 			curl_easy_cleanup(Easy);
 	}
 
-	size_t Ftp::WriteCallback(void* ptr, size_t size, size_t nmemb, void* userdata)
-	{
-		auto* file = static_cast<std::ofstream*>(userdata);
-		size_t totalSize = size * nmemb;
-		file->write(static_cast<char*>(ptr), totalSize);
-		return file->good() ? totalSize : 0;
-	}
-
 	size_t Ftp::ReadCallback(void* ptr, size_t size, size_t nmemb, void* userdata)
 	{
 		auto* file = static_cast<std::ifstream*>(userdata);
@@ -66,7 +39,7 @@ namespace gsclib
 			Plugin_Scr_Error("FTP Connection not found.\n");
 			return;
 		}
-		auto request = new FtpRequest();
+		auto request = std::make_shared<FtpRequest>();
 		auto task = Async::Create(request);
 		Plugin_Scr_AddInt(reinterpret_cast<uintptr_t>(task.get()));
 	}
@@ -86,9 +59,7 @@ namespace gsclib
 			Plugin_Scr_Error("FTP request is running.\n");
 			return;
 		}
-		auto request = task->GetData<FtpRequest>();
-		delete request;
-		task->Data = nullptr;
+		task->Free();
 		Plugin_Scr_AddBool(qtrue);
 	}
 
@@ -121,7 +92,7 @@ namespace gsclib
 		Connection->Password = password;
 		Connection->Port = port;
 
-		return Connection->Easy != nullptr;
+		return true;
 	}
 
 	void Ftp::Close()
@@ -159,15 +130,14 @@ namespace gsclib
 		}
 		auto request = task->GetData<FtpRequest>();
 
-		ApplyHeaders(request, CURLOPT_QUOTE);
+		Prepare(request, CURLOPT_QUOTE);
 		curl_easy_setopt(request->Easy, CURLOPT_URL, Connection->Url.c_str());
 		curl_easy_setopt(request->Easy, CURLOPT_PASSWORD, Connection->Password.c_str());
 		curl_easy_setopt(request->Easy, CURLOPT_PORT, static_cast<long>(Connection->Port));
 		curl_easy_setopt(request->Easy, CURLOPT_SSH_AUTH_TYPES, CURLSSH_AUTH_PASSWORD);
-		ApplyOpts(request);
+		Curl::ApplyOpts(request->Easy, request->Opts);
 
-		task->Status = AsyncStatus::Running;
-		Async::Submit([task] { Execute(task); });
+		Async::Submit(task, Execute);
 
 		Plugin_Scr_AddBool(qtrue);
 	}
@@ -210,18 +180,16 @@ namespace gsclib
 		request->Filepath = filepath;
 		std::string url = Connection->Url + uploadPath;
 
-		ApplyHeaders(request, CURLOPT_POSTQUOTE);
+		Prepare(request, CURLOPT_POSTQUOTE);
 		curl_easy_setopt(request->Easy, CURLOPT_URL, url.c_str());
 		curl_easy_setopt(request->Easy, CURLOPT_PASSWORD, Connection->Password.c_str());
 		curl_easy_setopt(request->Easy, CURLOPT_PORT, static_cast<long>(Connection->Port));
 		curl_easy_setopt(request->Easy, CURLOPT_UPLOAD, 1L);
 		curl_easy_setopt(request->Easy, CURLOPT_INFILESIZE_LARGE, static_cast<curl_off_t>(fileSize));
 		curl_easy_setopt(request->Easy, CURLOPT_SSH_AUTH_TYPES, CURLSSH_AUTH_PASSWORD);
-		ApplyOpts(request);
+		Curl::ApplyOpts(request->Easy, request->Opts);
 
-		task->Status = AsyncStatus::Running;
-
-		Async::Submit([task] { ExecutePostFile(task); });
+		Async::Submit(task, ExecutePostFile);
 
 		Plugin_Scr_AddBool(qtrue);
 	}
@@ -252,16 +220,14 @@ namespace gsclib
 		request->Filepath = Plugin_Scr_GetString(1);
 		std::string url = Connection->Url + downloadPath;
 
-		ApplyHeaders(request, CURLOPT_PREQUOTE);
+		Prepare(request, CURLOPT_PREQUOTE);
 		curl_easy_setopt(request->Easy, CURLOPT_URL, url.c_str());
 		curl_easy_setopt(request->Easy, CURLOPT_PASSWORD, Connection->Password.c_str());
 		curl_easy_setopt(request->Easy, CURLOPT_PORT, static_cast<long>(Connection->Port));
 		curl_easy_setopt(request->Easy, CURLOPT_SSH_AUTH_TYPES, CURLSSH_AUTH_PASSWORD);
-		ApplyOpts(request);
+		Curl::ApplyOpts(request->Easy, request->Opts);
 
-		task->Status = AsyncStatus::Running;
-
-		Async::Submit([task] { ExecuteGetFile(task); });
+		Async::Submit(task, ExecuteGetFile);
 
 		Plugin_Scr_AddBool(qtrue);
 	}
@@ -329,179 +295,53 @@ namespace gsclib
 		request->Opts.clear();
 	}
 
-	void Ftp::ApplyHeaders(FtpRequest* request, CURLoption headerType)
+	// What a request sends and keeps from one use to the next, before the settings of this one.
+	void Ftp::Prepare(FtpRequest* request, CURLoption headerType)
 	{
-		if (!request || request->HeaderList.empty())
-			return;
+		curl_easy_reset(request->Easy);
+		Curl::SetDefaults(request->Easy);
 
+		curl_slist_free_all(request->Headers);
+		request->Headers = nullptr;
 		for (const auto& header : request->HeaderList)
 			request->Headers = curl_slist_append(request->Headers, header.c_str());
 
 		curl_easy_setopt(request->Easy, headerType, request->Headers);
 	}
 
-	void Ftp::ApplyOpts(FtpRequest* request)
-	{
-		if (!request)
-			return;
-
-		for (const auto& [opt, param] : request->Opts)
-		{
-			switch (param.type)
-			{
-			case VAR_INTEGER:
-				curl_easy_setopt(request->Easy, opt, static_cast<long>(param.u.intValue));
-				break;
-			case VAR_FLOAT:
-				curl_easy_setopt(request->Easy, opt, static_cast<long>(param.u.floatValue));
-				break;
-			case VAR_ISTRING:
-			case VAR_STRING:
-				curl_easy_setopt(request->Easy, opt, Plugin_SL_ConvertToString(param.u.stringValue));
-				break;
-			}
-		}
-	}
-
 	void Ftp::Execute(AsyncTask* task)
 	{
 		auto request = task->GetData<FtpRequest>();
-		int running = 0;
-
-		do
-		{
-			CURLMcode mc = curl_multi_perform(request->Multi, &running);
-			if (mc != CURLM_OK)
-			{
-				task->Error = curl_multi_strerror(mc);
-				task->Status = AsyncStatus::Failure;
-				Plugin_Printf("^1%s\n", task->Error.c_str());
-				return;
-			}
-			if (task->IsCancelled())
-			{
-				task->Status = AsyncStatus::Cancelled;
-				return;
-			}
-			if (running > 0)
-				curl_multi_wait(request->Multi, nullptr, 0, 100, nullptr);
-		} while (running > 0);
-
-		int msgsleft;
-		CURLMsg* msg;
-		while ((msg = curl_multi_info_read(request->Multi, &msgsleft)))
-		{
-			if (msg->msg == CURLMSG_DONE && msg->data.result != CURLE_OK)
-			{
-				task->Error = curl_easy_strerror(msg->data.result);
-				task->Status = AsyncStatus::Failure;
-				Plugin_Printf("^1%s\n", task->Error.c_str());
-			}
-		}
-		task->Status = AsyncStatus::Successful;
+		Curl::Perform(request->Multi, request->Easy, task);
 	}
 
 	void Ftp::ExecuteGetFile(AsyncTask* task)
 	{
 		auto request = task->GetData<FtpRequest>();
 		std::ofstream file(request->Filepath, std::ios::binary);
-		int running = 0;
 
 		if (!file.is_open())
 		{
-			task->Error = "Failed to open file for writing";
-			task->Status = AsyncStatus::Failure;
-			Plugin_Printf("^1%s\n", task->Error.c_str());
+			Curl::Fail(task, "Failed to open file for writing");
 			return;
 		}
-		curl_easy_setopt(request->Easy, CURLOPT_WRITEFUNCTION, WriteCallback);
+		curl_easy_setopt(request->Easy, CURLOPT_WRITEFUNCTION, Curl::WriteFile);
 		curl_easy_setopt(request->Easy, CURLOPT_WRITEDATA, &file);
-
-		do
-		{
-			CURLMcode mc = curl_multi_perform(request->Multi, &running);
-			if (mc != CURLM_OK)
-			{
-				task->Error = curl_multi_strerror(mc);
-				task->Status = AsyncStatus::Failure;
-				file.close();
-				Plugin_Printf("^1%s\n", task->Error.c_str());
-				return;
-			}
-			if (task->IsCancelled())
-			{
-				task->Status = AsyncStatus::Cancelled;
-				file.close();
-				return;
-			}
-			if (running > 0)
-				curl_multi_wait(request->Multi, nullptr, 0, 100, nullptr);
-		} while (running > 0);
-		file.close();
-
-		int msgsleft;
-		CURLMsg* msg;
-		while ((msg = curl_multi_info_read(request->Multi, &msgsleft)))
-		{
-			if (msg->msg == CURLMSG_DONE && msg->data.result != CURLE_OK)
-			{
-				task->Error = curl_easy_strerror(msg->data.result);
-				task->Status = AsyncStatus::Failure;
-				Plugin_Printf("^1%s\n", task->Error.c_str());
-			}
-		}
-		task->Status = AsyncStatus::Successful;
+		Curl::Perform(request->Multi, request->Easy, task, [&file] { file.close(); });
 	}
 
 	void Ftp::ExecutePostFile(AsyncTask* task)
 	{
 		auto request = task->GetData<FtpRequest>();
 		std::ifstream file(request->Filepath, std::ios::binary);
-		int running = 0;
 
 		if (!file.is_open())
 		{
-			task->Error = "Failed to open file for reading";
-			task->Status = AsyncStatus::Failure;
-			Plugin_Printf("^1%s\n", task->Error.c_str());
+			Curl::Fail(task, "Failed to open file for reading");
 			return;
 		}
 		curl_easy_setopt(request->Easy, CURLOPT_READFUNCTION, ReadCallback);
 		curl_easy_setopt(request->Easy, CURLOPT_READDATA, &file);
-
-		do
-		{
-			CURLMcode mc = curl_multi_perform(request->Multi, &running);
-			if (mc != CURLM_OK)
-			{
-				task->Error = curl_multi_strerror(mc);
-				task->Status = AsyncStatus::Failure;
-				file.close();
-				Plugin_Printf("^1%s\n", task->Error.c_str());
-				return;
-			}
-			if (task->IsCancelled())
-			{
-				task->Status = AsyncStatus::Cancelled;
-				file.close();
-				return;
-			}
-			if (running > 0)
-				curl_multi_wait(request->Multi, nullptr, 0, 100, nullptr);
-		} while (running > 0);
-		file.close();
-
-		int msgsleft;
-		CURLMsg* msg;
-		while ((msg = curl_multi_info_read(request->Multi, &msgsleft)))
-		{
-			if (msg->msg == CURLMSG_DONE && msg->data.result != CURLE_OK)
-			{
-				task->Error = curl_easy_strerror(msg->data.result);
-				task->Status = AsyncStatus::Failure;
-				Plugin_Printf("^1%s\n", task->Error.c_str());
-			}
-		}
-		task->Status = AsyncStatus::Successful;
+		Curl::Perform(request->Multi, request->Easy, task);
 	}
 }

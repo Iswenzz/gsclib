@@ -3,7 +3,11 @@ project(gsclib VERSION 2.0.0 LANGUAGES CXX)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_FLAGS "-m32 -g -mtune=core2 -fvisibility=hidden -Wno-attributes -Wno-write-strings")
+set(CMAKE_CXX_FLAGS "-m32 -g -mtune=core2 -mstackrealign -fno-strict-aliasing -fvisibility=hidden -Wno-attributes -Wno-write-strings")
+set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+if(NOT CMAKE_BUILD_TYPE)
+	set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
 # CMake
 set(CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)

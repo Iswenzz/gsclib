@@ -1,11 +1,13 @@
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
-#include <functional>
+
 #include <future>
 #include <memory>
 #include <mutex>
 #include <queue>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -23,25 +25,25 @@ namespace gsclib
 	struct AsyncTask
 	{
 		std::atomic<AsyncStatus> Status{ AsyncStatus::Pending };
-		std::string Result;
+		std::atomic<bool> CancelRequested{ false };
 		std::string Error;
-		void* Data = nullptr;
+		std::shared_ptr<void> Data;
 
 		template <typename T>
 		T* GetData()
 		{
-			return reinterpret_cast<T*>(Data);
+			return static_cast<T*>(Data.get());
 		}
 
-		bool IsCancelled() const
-		{
-			return Status.load() == AsyncStatus::Cancelled;
-		}
+		bool IsCancelled() const;
+		void Cancel();
+		void Free();
+	};
 
-		void Cancel()
-		{
-			Status = AsyncStatus::Cancelled;
-		}
+	struct AsyncWork
+	{
+		AsyncTask* Task;
+		void (*Run)(AsyncTask*);
 	};
 
 	class Async
@@ -50,16 +52,18 @@ namespace gsclib
 		static void Initialize(size_t threadCount = 4);
 		static void Shutdown();
 
-		static std::shared_ptr<AsyncTask> Create(void* data = nullptr);
-		static void Submit(std::function<void()> work);
+		static std::shared_ptr<AsyncTask> Create(std::shared_ptr<void> data = nullptr);
+		static void Submit(AsyncTask* task, void (*work)(AsyncTask*));
 
 	private:
+
 		static inline std::vector<std::thread> Workers;
-		static inline std::queue<std::function<void()>> Tasks;
+		static inline std::queue<AsyncWork> Tasks;
 		static inline std::vector<std::shared_ptr<AsyncTask>> ActiveTasks;
 		static inline std::mutex QueueMutex;
 		static inline std::condition_variable Condition;
 		static inline std::atomic<bool> Running{ false };
+		static inline std::chrono::steady_clock::time_point Deadline;
 
 		static void WorkerThread();
 	};

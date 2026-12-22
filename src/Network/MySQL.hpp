@@ -51,6 +51,7 @@ namespace gsclib
 		static inline std::unique_ptr<sql::Connection> Connection;
 		static inline sql::Driver* Driver = nullptr;
 
+		static void FetchSingleRow(MySqlRequest* request, bool stringIndexed);
 		static bool FetchQueryRow(MySqlRequest* request, bool stringIndexed);
 		static void FetchQueryRows(MySqlRequest* request, bool stringIndexed);
 		static void ExecuteQuery(AsyncTask* task);

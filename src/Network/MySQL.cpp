@@ -32,6 +32,9 @@ namespace gsclib
 			sql::SQLString url = std::format("jdbc:mariadb://{}:{}", host, port);
 			sql::Properties properties({ { "user", user }, { "password", password } });
 			properties["autoReconnect"] = "true";
+			// In milliseconds. A dead server must not hold the script lock the map change waits for.
+			properties["connectTimeout"] = "10000";
+			properties["socketTimeout"] = "60000";
 
 			Connection.reset(Driver->connect(url, properties));
 
@@ -201,13 +204,12 @@ namespace gsclib
 			Plugin_Scr_Error("MySQL connection not found.\n");
 			return;
 		}
-		auto request = new MySqlRequest();
+		auto request = std::make_shared<MySqlRequest>();
 		auto task = Async::Create(request);
 		request->Connection = Connection.get();
 		request->Query = Plugin_Scr_GetString(0);
 
-		task->Status = AsyncStatus::Running;
-		Async::Submit([task] { ExecuteQuery(task.get()); });
+		Async::Submit(task.get(), ExecuteQuery);
 
 		Plugin_Scr_AddInt(reinterpret_cast<uintptr_t>(task.get()));
 	}
@@ -221,7 +223,7 @@ namespace gsclib
 			Plugin_Scr_Error("MySQL connection not found.\n");
 			return;
 		}
-		auto request = new MySqlRequest();
+		auto request = std::make_shared<MySqlRequest>();
 		auto task = Async::Create(request);
 		request->Connection = Connection.get();
 		request->Query = Plugin_Scr_GetString(0);
@@ -235,8 +237,7 @@ namespace gsclib
 		{
 			Plugin_Scr_Error(std::format("{}\n", e.what()).c_str());
 			Plugin_Scr_AddBool(qfalse);
-			delete request;
-			task->Data = nullptr;
+			task->Free();
 		}
 	}
 
@@ -308,8 +309,7 @@ namespace gsclib
 			Plugin_Scr_Error("MySQL statement not found.\n");
 			return;
 		}
-		task->Status = AsyncStatus::Running;
-		Async::Submit([task] { ExecuteStatement(task); });
+		Async::Submit(task, ExecuteStatement);
 
 		Plugin_Scr_AddBool(qtrue);
 	}
@@ -373,7 +373,7 @@ namespace gsclib
 			return;
 		}
 		auto request = task->GetData<MySqlRequest>();
-		FetchQueryRow(request, false);
+		FetchSingleRow(request, false);
 	}
 
 	void MySql::FetchRows()
@@ -401,7 +401,7 @@ namespace gsclib
 			return;
 		}
 		auto request = task->GetData<MySqlRequest>();
-		FetchQueryRow(request, true);
+		FetchSingleRow(request, true);
 	}
 
 	void MySql::FetchRowsDict()
@@ -456,15 +456,25 @@ namespace gsclib
 			Plugin_Scr_Error("MySQL request not found.\n");
 			return;
 		}
-		if (task->Status == AsyncStatus::Pending)
+		if (task->Status == AsyncStatus::Running)
 		{
-			Plugin_Scr_Error("MySQL request is pending.\n");
+			Plugin_Scr_Error("MySQL request is running.\n");
 			return;
 		}
-		auto request = task->GetData<MySqlRequest>();
-		delete request;
-		task->Data = nullptr;
+		task->Free();
 		Plugin_Scr_AddBool(qtrue);
+	}
+
+	void MySql::FetchSingleRow(MySqlRequest* request, bool stringIndexed)
+	{
+		try
+		{
+			FetchQueryRow(request, stringIndexed);
+		}
+		catch (sql::SQLException& e)
+		{
+			Plugin_Scr_Error(std::format("{}\n", e.what()).c_str());
+		}
 	}
 
 	bool MySql::FetchQueryRow(MySqlRequest* request, bool stringIndexed)
@@ -482,7 +492,12 @@ namespace gsclib
 
 			if (request->Result->isNull(i))
 			{
-				Plugin_Scr_AddUndefined();
+				// An undefined item keeps the columns after it at their index
+				if (!stringIndexed)
+				{
+					Plugin_Scr_AddUndefined();
+					Plugin_Scr_AddArray();
+				}
 				continue;
 			}
 			switch (columnType)

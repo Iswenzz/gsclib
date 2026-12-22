@@ -1,12 +1,10 @@
 #pragma once
-#include "Base.hpp"
+#include "Curl.hpp"
 
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
-
-#include <curl/curl.h>
 
 namespace gsclib
 {
@@ -19,7 +17,7 @@ namespace gsclib
 		std::string Filepath;
 		std::string Data;
 		std::vector<std::string> HeaderList;
-		std::vector<std::pair<CURLoption, VariableValue>> Opts;
+		CurlOpts Opts;
 
 		HttpRequest();
 		~HttpRequest();
@@ -41,11 +39,9 @@ namespace gsclib
 		static void OptCleanup();
 
 	private:
-		static void ApplyHeaders(HttpRequest* request);
-		static void ApplyOpts(HttpRequest* request);
+		static void Prepare(HttpRequest* request);
 		static void Execute(AsyncTask* task);
 		static void ExecuteGetFile(AsyncTask* task);
 		static size_t WriteCallback(void* ptr, size_t size, size_t nmemb, void* userdata);
-		static size_t WriteFileCallback(void* ptr, size_t size, size_t nmemb, void* userdata);
 	};
 }
