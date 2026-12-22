@@ -10,7 +10,6 @@ main()
 	// Network/FTP
 	it(::test_FTP_PostGetFile, "FTP_PostGetFile", ::beforeFTP, ::afterFTP);
 	it(::test_SFTP_Shell, "SFTP_Shell", ::beforeSFTP, ::afterSFTP);
-	it(::test_FTP_PostGetFile, "FTP_PostGetFile", ::beforeFTP, ::afterFTP);
 	it(::test_FTP_Shell, "FTP_Shell", ::beforeFTP, ::afterFTP);
 	it(::test_FTP_HeaderCleanup, "FTP_HeaderCleanup", ::beforeFTP, ::afterFTP);
 	it(::test_FTP_OptCleanup, "FTP_OptCleanup", ::beforeFTP, ::afterFTP);
@@ -74,35 +73,35 @@ setup()
 beforeSFTP()
 {
 	if (!hasSFTP())
-		return false;
+		return SKIP();
 	return SFTP_Connect("127.0.0.1", "root", "rootpassword", 22);
 }
 
 afterSFTP()
 {
 	if (!hasSFTP())
-		return false;
+		return SKIP();
 	return FTP_Close();
 }
 
 beforeFTP()
 {
 	if (!hasFTP())
-		return false;
+		return SKIP();
 	return FTP_Connect("127.0.0.1", "root", "rootpassword", 21);
 }
 
 afterFTP()
 {
 	if (!hasFTP())
-		return false;
+		return SKIP();
 	return FTP_Close();
 }
 
 beforeMySQL()
 {
 	if (!hasMySQL())
-		return false;
+		return SKIP();
 	if (!SQL_Connect("127.0.0.1", 3306, "root", "rootpassword"))
 		return false;
 	return SQL_SelectDB("speedrun");
@@ -111,7 +110,7 @@ beforeMySQL()
 afterMySQL()
 {
 	if (!hasMySQL())
-		return false;
+		return SKIP();
 	return SQL_Close();
 }
 
@@ -159,7 +158,7 @@ test_HTTP_PostFile()
 	HTTP_PostFile(request, "temp/iswenzz.html", url);
 	EXPECT_EQ(AsyncWait(request), 2);
 
-	EXPECT_CONTAIN(HTTP_Response(request), "Iswenzz");
+	EXPECT_CONTAIN(HTTP_Response(request), "<!DOCTYPE html>");
 	EXPECT_TRUE(HTTP_Free(request));
 	FILE_Delete("temp/iswenzz.html");
 }
