@@ -150,6 +150,8 @@ extern "C"
 
 	void Scr_AddVariable(VariableValue var)
 	{
+		AddRefToValue(var.type, var.u);
+
 		switch (var.type)
 		{
 		case VAR_POINTER:
@@ -198,6 +200,8 @@ extern "C"
 			Scr_AddUndefined();
 			break;
 		}
+
+		RemoveRefToValue(var.type, var.u);
 	}
 
 	uint32_t Scr_GetArrayFlags(VariableValueArray array)
