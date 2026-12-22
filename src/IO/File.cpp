@@ -76,7 +76,8 @@ namespace gsclib
 		CHECK_PARAMS(1, "Usage: FILE_Exists(<path>)\n");
 
 		const char* path = Plugin_Scr_GetString(0);
-		Plugin_Scr_AddBool(static_cast<qboolean>(std::filesystem::exists(path)));
+		std::error_code error;
+		Plugin_Scr_AddBool(static_cast<qboolean>(std::filesystem::exists(path, error)));
 	}
 
 	void File::ReadLine()
@@ -238,15 +239,9 @@ namespace gsclib
 	{
 		CHECK_PARAMS(1, "Usage: FILE_Delete(<path>)\n");
 
-		try
-		{
-			const char* path = Plugin_Scr_GetString(0);
-			Plugin_Scr_AddBool(static_cast<qboolean>(std::filesystem::remove(path)));
-		}
-		catch (const std::filesystem::filesystem_error& e)
-		{
-			Plugin_Scr_AddBool(qfalse);
-		}
+		const char* path = Plugin_Scr_GetString(0);
+		std::error_code error;
+		Plugin_Scr_AddBool(static_cast<qboolean>(std::filesystem::remove(path, error)));
 	}
 
 	void File::MkDir()
@@ -254,7 +249,8 @@ namespace gsclib
 		CHECK_PARAMS(1, "Usage: FILE_MkDir(<path>)\n");
 		const char* path = Plugin_Scr_GetString(0);
 
-		Plugin_Scr_AddBool(static_cast<qboolean>(std::filesystem::create_directory(path)));
+		std::error_code error;
+		Plugin_Scr_AddBool(static_cast<qboolean>(std::filesystem::create_directory(path, error)));
 	}
 
 	void File::RmDir()
@@ -262,7 +258,9 @@ namespace gsclib
 		CHECK_PARAMS(1, "Usage: FILE_RmDir(<path>)\n");
 		const char* path = Plugin_Scr_GetString(0);
 
-		Plugin_Scr_AddBool(static_cast<qboolean>(std::filesystem::remove_all(path)));
+		std::error_code error;
+		const auto removed = std::filesystem::remove_all(path, error);
+		Plugin_Scr_AddBool(static_cast<qboolean>(!error && removed > 0));
 	}
 
 	void File::ReadDir()
@@ -271,15 +269,17 @@ namespace gsclib
 
 		const char* path = Plugin_Scr_GetString(0);
 
-		if (!std::filesystem::exists(path) || !std::filesystem::is_directory(path))
+		std::error_code error;
+		std::filesystem::directory_iterator entry(path, error);
+		if (error)
 		{
 			Plugin_Scr_Error(std::format("Couldn't open dir {}\n", path).c_str());
 			return;
 		}
 		Plugin_Scr_MakeArray();
-		for (const auto& entry : std::filesystem::directory_iterator(path))
+		for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error))
 		{
-			Plugin_Scr_AddString(entry.path().filename().string().c_str());
+			Plugin_Scr_AddString(entry->path().filename().string().c_str());
 			Plugin_Scr_AddArray();
 		}
 	}

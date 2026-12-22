@@ -706,8 +706,9 @@ namespace gsclib
 		const int min = Plugin_Scr_GetInt(1);
 		const int max = Plugin_Scr_GetInt(2);
 
-		if (min >= max || max < min)
+		if (min < 0 || min >= max || max > static_cast<int>(array.length))
 		{
+			Plugin_Scr_FreeArray(&array);
 			Plugin_Scr_Error("Range() - Wrong min/max value\n");
 			return;
 		}
@@ -825,6 +826,7 @@ namespace gsclib
 				break;
 			}
 		}
+		Plugin_Scr_FreeArray(&array);
 		Plugin_Scr_AddBool(found);
 	}
 

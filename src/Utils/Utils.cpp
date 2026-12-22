@@ -399,7 +399,7 @@ namespace gsclib
 				if (length > 0)
 				{
 					buffer[length] = '\0';
-					print(buffer);
+					print("%s", buffer);
 					length = 0;
 				}
 				if (*msg == '\n')
@@ -409,8 +409,7 @@ namespace gsclib
 				}
 				else
 				{
-					std::snprintf(buffer, sizeof(buffer), "\033[1;%dm", Q3ToAnsi[ColorIndex(*(msg + 1))]);
-					print(buffer);
+					print("\033[1;%dm", Q3ToAnsi[ColorIndex(*(msg + 1))]);
 					msg += 2;
 				}
 			}
@@ -426,7 +425,7 @@ namespace gsclib
 		if (length > 0)
 		{
 			buffer[length] = '\0';
-			print(buffer);
+			print("%s", buffer);
 		}
 	}
 	void Utils::Fmt()
@@ -511,6 +510,7 @@ namespace gsclib
 				result += Plugin_SL_ConvertToString(array.items[i].u.stringValue);
 			}
 		}
+		Plugin_Scr_FreeArray(&array);
 		Plugin_Scr_AddString(result.c_str());
 	}
 
@@ -564,7 +564,7 @@ namespace gsclib
 		float distanceA = VectorDistance(const_cast<vec_t*>(ia->u.vectorValue), zero);
 		float distanceB = VectorDistance(const_cast<vec_t*>(ib->u.vectorValue), zero);
 
-		return static_cast<int>(distanceA - distanceB);
+		return (distanceA > distanceB) - (distanceA < distanceB);
 	}
 
 	int Utils::FloatCmp(const void* a, const void* b)
@@ -572,7 +572,7 @@ namespace gsclib
 		const VariableValue* ia = static_cast<const VariableValue*>(a);
 		const VariableValue* ib = static_cast<const VariableValue*>(b);
 
-		return static_cast<int>(ia->u.floatValue - ib->u.floatValue);
+		return (ia->u.floatValue > ib->u.floatValue) - (ia->u.floatValue < ib->u.floatValue);
 	}
 
 	int Utils::IntCmp(const void* a, const void* b)
@@ -580,7 +580,7 @@ namespace gsclib
 		const VariableValue* ia = static_cast<const VariableValue*>(a);
 		const VariableValue* ib = static_cast<const VariableValue*>(b);
 
-		return ia->u.intValue - ib->u.intValue;
+		return (ia->u.intValue > ib->u.intValue) - (ia->u.intValue < ib->u.intValue);
 	}
 
 	int Utils::StringCmp(const void* a, const void* b)

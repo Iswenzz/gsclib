@@ -59,6 +59,22 @@ namespace gsclib
 		return result;
 	}
 
+	// The few printf specifiers std::format refuses, like %05s and %.3d, go through printf itself.
+	template <typename T>
+	static std::string Apply(const std::string& spec, const std::string& fmtSpec, T value)
+	{
+		try
+		{
+			return std::vformat(fmtSpec, std::make_format_args(value));
+		}
+		catch (const std::format_error&)
+		{
+			char buffer[MAX_STRING_CHARS];
+			std::snprintf(buffer, sizeof(buffer), spec.c_str(), value);
+			return buffer;
+		}
+	}
+
 	std::string Print::FormatValue(const std::string& spec, VariableValue* value)
 	{
 		if (spec.empty())
@@ -74,7 +90,7 @@ namespace gsclib
 		{
 			const char* str = Plugin_SL_ConvertToString(value->u.stringValue);
 			if (type == 's')
-				return std::vformat(fmtSpec, std::make_format_args(str));
+				return Apply(spec, fmtSpec, str);
 			return str;
 		}
 		case VAR_INTEGER:
@@ -84,14 +100,14 @@ namespace gsclib
 			{
 			case 'd':
 			case 'i':
-				return std::vformat(fmtSpec, std::make_format_args(val));
+				return Apply(spec, fmtSpec, val);
 			case 'u':
 			case 'x':
 			case 'X':
 			case 'o':
 			{
 				unsigned int uval = static_cast<unsigned int>(val);
-				return std::vformat(fmtSpec, std::make_format_args(uval));
+				return Apply(spec, fmtSpec, uval);
 			}
 			case 'f':
 			case 'F':
@@ -101,7 +117,7 @@ namespace gsclib
 			case 'G':
 			{
 				double dval = static_cast<double>(val);
-				return std::vformat(fmtSpec, std::make_format_args(dval));
+				return Apply(spec, fmtSpec, dval);
 			}
 			case 's':
 			default:
@@ -119,12 +135,12 @@ namespace gsclib
 			case 'E':
 			case 'g':
 			case 'G':
-				return std::vformat(fmtSpec, std::make_format_args(val));
+				return Apply(spec, fmtSpec, val);
 			case 'd':
 			case 'i':
 			{
 				int ival = static_cast<int>(val);
-				return std::vformat(fmtSpec, std::make_format_args(ival));
+				return Apply(spec, fmtSpec, ival);
 			}
 			case 's':
 			default:
