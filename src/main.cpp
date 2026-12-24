@@ -195,7 +195,7 @@ PCL int OnInit()
 
 PCL void OnTerminate()
 {
-	Async::Shutdown();
+	Async::Shutdown(ASYNC_EXIT_DRAIN_TIME);
 
 	curl_global_cleanup();
 }

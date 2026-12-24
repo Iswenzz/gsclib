@@ -38,6 +38,19 @@ namespace gsclib
 
 			Connection.reset(Driver->connect(url, properties));
 
+			// At exit the connector's own statics are destroyed before ours, and closing the connection uses them.
+			static std::once_flag registered;
+			std::call_once(registered,
+				[]
+				{
+					std::atexit(
+						[]
+						{
+							Async::Shutdown(ASYNC_EXIT_DRAIN_TIME);
+							Connection.reset();
+						});
+				});
+
 			Plugin_Printf("^5Connected to MariaDB Server\n");
 			Plugin_Scr_AddBool(qtrue);
 		}

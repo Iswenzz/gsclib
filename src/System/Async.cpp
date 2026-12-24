@@ -1,8 +1,5 @@
 #include "Async.hpp"
 
-// How long a map change waits for work that was queued and not started, such as database writes.
-#define ASYNC_DRAIN_TIME std::chrono::seconds(3)
-
 namespace gsclib
 {
 	bool AsyncTask::IsCancelled() const
@@ -31,7 +28,7 @@ namespace gsclib
 
 		// An engine error calls exit(), and destroying joinable workers there would std::terminate.
 		static std::once_flag registered;
-		std::call_once(registered, [] { std::atexit([] { Shutdown(); }); });
+		std::call_once(registered, [] { std::atexit([] { Shutdown(ASYNC_EXIT_DRAIN_TIME); }); });
 
 		Running = true;
 		Workers.reserve(threadCount);
@@ -40,7 +37,7 @@ namespace gsclib
 			Workers.emplace_back(&Async::WorkerThread);
 	}
 
-	void Async::Shutdown()
+	void Async::Shutdown(std::chrono::seconds drain)
 	{
 		if (!Running)
 			return;
@@ -49,7 +46,7 @@ namespace gsclib
 			// Flipped under the lock so a worker between its predicate check and wait() can't miss the wakeup.
 			std::scoped_lock lock(QueueMutex);
 			Running = false;
-			Deadline = std::chrono::steady_clock::now() + ASYNC_DRAIN_TIME;
+			Deadline = std::chrono::steady_clock::now() + drain;
 
 			for (auto& task : ActiveTasks)
 				task->Cancel();

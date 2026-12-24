@@ -13,6 +13,11 @@
 
 namespace gsclib
 {
+	// How long a map change and an exit wait for work that was queued and not started, such as database writes. An exit
+	// takes less than the 10 seconds the server gives itself after a crash.
+	constexpr std::chrono::seconds ASYNC_DRAIN_TIME{ 3 };
+	constexpr std::chrono::seconds ASYNC_EXIT_DRAIN_TIME{ 8 };
+
 	enum class AsyncStatus
 	{
 		Pending = 0,
@@ -50,7 +55,7 @@ namespace gsclib
 	{
 	public:
 		static void Initialize(size_t threadCount = 4);
-		static void Shutdown();
+		static void Shutdown(std::chrono::seconds drain = ASYNC_DRAIN_TIME);
 
 		static std::shared_ptr<AsyncTask> Create(std::shared_ptr<void> data = nullptr);
 		static void Submit(AsyncTask* task, void (*work)(AsyncTask*));
